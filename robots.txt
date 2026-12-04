@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://koke46.github.io/plaza-koke/sitemap.xml
