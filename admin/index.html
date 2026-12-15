@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<title>Plaza Koke · Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --fondo:#0b1020; --caja:#141b31; --borde:#26304f; --texto:#e8ecf7; --suave:#8f9bb8; --oro:#f2c94c; --verde:#3ecf6e; --rojo:#e5484d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:var(--texto); }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; padding:12px 16px; background:#0e1428; border-bottom:1px solid var(--borde); }
+  header h1 { margin:0; font-size:18px; color:var(--oro); flex:1; }
+  header small { color:var(--suave); }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+  button { font:inherit; border:0; border-radius:10px; padding:9px 14px; cursor:pointer; background:#2b3a66; color:var(--texto); }
+  button:hover { filter:brightness(1.15); }
+  button.rojo { background:var(--rojo); } button.verde { background:#22874a; } button.gris { background:#2a3150; }
+  input, select { font:inherit; padding:10px 12px; border-radius:10px; border:1px solid var(--borde); background:#0e1428; color:var(--texto); width:100%; }
+  .login { max-width:360px; margin:12vh auto; background:var(--caja); border:1px solid var(--borde); border-radius:16px; padding:24px; display:grid; gap:12px; }
+  .login h2 { margin:0 0 4px; color:var(--oro); }
+  .error { color:#ff8f8f; min-height:1.2em; font-size:14px; }
+  .resumen { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+  .dato { background:var(--caja); border:1px solid var(--borde); border-radius:14px; padding:12px 14px; }
+  .dato b { display:block; font-size:26px; }
+  .dato span { color:var(--suave); font-size:13px; }
+  .barra { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .barra input { flex:1; min-width:180px; }
+  .barra select { width:auto; }
+  .lista { display:grid; gap:8px; }
+  .jug { display:grid; grid-template-columns:14px 1fr auto; gap:12px; align-items:center; background:var(--caja); border:1px solid var(--borde); border-radius:14px; padding:12px 14px; }
+  .jug.ban { border-color:#7a2a2e; background:#1f1218; }
+  .punto { width:12px; height:12px; border-radius:50%; background:#4a5370; }
+  .punto.on { background:var(--verde); box-shadow:0 0 8px var(--verde); }
+  .nombre { font-weight:600; font-size:16px; }
+  .info { color:var(--suave); font-size:13px; margin-top:3px; line-height:1.45; }
+  .etq { display:inline-block; font-size:12px; padding:2px 8px; border-radius:20px; background:#2a3150; margin-left:6px; vertical-align:middle; }
+  .etq.rojo { background:var(--rojo); }
+  .vacio { color:var(--suave); text-align:center; padding:30px; }
+  dialog { background:var(--caja); color:var(--texto); border:1px solid var(--borde); border-radius:16px; padding:20px; width:min(420px,92vw); }
+  dialog::backdrop { background:#000a; }
+  dialog h3 { margin:0 0 12px; }
+  dialog .fila { display:grid; gap:6px; margin-bottom:12px; }
+  dialog label { color:var(--suave); font-size:13px; }
+  dialog .botones { display:flex; gap:8px; justify-content:flex-end; }
+  @media (max-width:600px) {
+    .jug { grid-template-columns:12px 1fr; }
+    .jug .acciones { grid-column:1 / -1; display:flex; }
+    .jug .acciones button { flex:1; }
+  }
+</style>
+</head>
+<body>
+
+<div id="vistaLogin" class="login" hidden>
+  <h2>Plaza Koke · Admin</h2>
+  <input id="email" type="email" placeholder="Correo" autocomplete="username">
+  <input id="pass" type="password" placeholder="Contraseña" autocomplete="current-password">
+  <button id="btnEntrar">Entrar</button>
+  <div id="errLogin" class="error"></div>
+</div>
+
+<div id="vistaPanel" hidden>
+  <header>
+    <h1>Plaza Koke · Admin</h1>
+    <small id="quien"></small>
+    <button class="gris" id="btnSalir">Salir</button>
+  </header>
+  <main>
+    <div class="resumen">
+      <div class="dato"><b id="nOnline">–</b><span>conectados ahora</span></div>
+      <div class="dato"><b id="nHoy">–</b><span>han jugado hoy</span></div>
+      <div class="dato"><b id="nTotal">–</b><span>jugadores en total</span></div>
+      <div class="dato"><b id="nBan">–</b><span>expulsados</span></div>
+    </div>
+    <div class="barra">
+      <input id="buscar" placeholder="Buscar por nombre, aparato o número…">
+      <select id="filtro">
+        <option value="todos">Todos</option>
+        <option value="online">Conectados</option>
+        <option value="ban">Expulsados</option>
+      </select>
+      <button id="btnRecargar">↻ Actualizar</button>
+    </div>
+    <div id="lista" class="lista"></div>
+  </main>
+</div>
+
+<dialog id="dlgBan">
+  <h3 id="banTitulo">Expulsar</h3>
+  <div class="fila">
+    <label for="banMotivo">Motivo (lo verá el jugador)</label>
+    <input id="banMotivo" maxlength="200" placeholder="Ej.: insultos en el chat">
+  </div>
+  <div class="fila">
+    <label for="banDuracion">Duración</label>
+    <select id="banDuracion">
+      <option value="1">1 hora</option>
+      <option value="24" selected>1 día</option>
+      <option value="168">1 semana</option>
+      <option value="720">1 mes</option>
+      <option value="0">Para siempre</option>
+    </select>
+  </div>
+  <div class="error" id="errBan"></div>
+  <div class="botones">
+    <button class="gris" id="banCancelar">Cancelar</button>
+    <button class="rojo" id="banOk">Expulsar</button>
+  </div>
+</dialog>
+
+<script>
+const URL_SB = "https://azvwbghkaufjotzvmszo.supabase.co";
+const CLAVE = "sb_publishable_E209xlokf-8P3xsu6p4kgg_Ol3-SlWB";
+const sb = supabase.createClient(URL_SB, CLAVE);
+const ONLINE_MIN = 5;   // el juego saluda cada 3 min
+
+const $ = id => document.getElementById(id);
+let jugadores = [], banUid = null;
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function hace(f) {
+  const s = (Date.now() - new Date(f)) / 1000;
+  if (s < 60) return "ahora mismo";
+  if (s < 3600) return "hace " + Math.floor(s / 60) + " min";
+  if (s < 86400) return "hace " + Math.floor(s / 3600) + " h";
+  return "hace " + Math.floor(s / 86400) + " días";
+}
+const fecha = f => new Date(f).toLocaleString("es-ES", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
+const enLinea = j => (Date.now() - new Date(j.ultima_vez)) / 60000 < ONLINE_MIN;
+const banActivo = j => j.baneado && (!j.baneado_hasta || new Date(j.baneado_hasta) > new Date());
+
+async function arrancar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return verLogin();
+  const { data: admin } = await sb.rpc("es_admin");
+  if (!admin) { await sb.auth.signOut(); verLogin("Esta cuenta no es de administrador"); return; }
+  $("quien").textContent = session.user.email;
+  $("vistaLogin").hidden = true; $("vistaPanel").hidden = false;
+  cargar();
+}
+
+function verLogin(err = "") { $("vistaPanel").hidden = true; $("vistaLogin").hidden = false; $("errLogin").textContent = err; }
+
+$("btnEntrar").onclick = async () => {
+  $("errLogin").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pass").value });
+  if (error) { $("errLogin").textContent = "Correo o contraseña incorrectos"; return; }
+  arrancar();
+};
+$("pass").onkeydown = e => { if (e.key === "Enter") $("btnEntrar").click(); };
+$("btnSalir").onclick = async () => { await sb.auth.signOut(); verLogin(); };
+
+async function cargar() {
+  const { data, error } = await sb.rpc("admin_jugadores");
+  if (error) { $("lista").innerHTML = `<div class="vacio">Error: ${esc(error.message)}</div>`; return; }
+  jugadores = data || [];
+  pintar();
+}
+
+function pintar() {
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  $("nOnline").textContent = jugadores.filter(enLinea).length;
+  $("nHoy").textContent = jugadores.filter(j => new Date(j.ultima_vez) >= hoy).length;
+  $("nTotal").textContent = jugadores.length;
+  $("nBan").textContent = jugadores.filter(banActivo).length;
+
+  const q = $("buscar").value.trim().toLowerCase(), f = $("filtro").value;
+  const lista = jugadores.filter(j => {
+    if (f === "online" && !enLinea(j)) return false;
+    if (f === "ban" && !banActivo(j)) return false;
+    if (!q) return true;
+    return [j.nombre, j.aparato, j.uid_publico, j.uid, j.plataforma].some(v => String(v ?? "").toLowerCase().includes(q));
+  });
+
+  if (!lista.length) { $("lista").innerHTML = `<div class="vacio">No hay jugadores que mostrar</div>`; return; }
+  $("lista").innerHTML = lista.map(j => {
+    const ban = banActivo(j);
+    const on = enLinea(j);
+    const etqBan = ban ? `<span class="etq rojo">EXPULSADO ${j.baneado_hasta ? "hasta " + fecha(j.baneado_hasta) : "para siempre"}</span>` : "";
+    return `<div class="jug ${ban ? "ban" : ""}">
+      <div class="punto ${on ? "on" : ""}" title="${on ? "Conectado" : "Desconectado"}"></div>
+      <div>
+        <div class="nombre">${esc(j.nombre || "Jugador")}${j.cuenta ? '<span class="etq">con cuenta</span>' : ""}${etqBan}</div>
+        <div class="info">
+          ${on ? "🟢 En " + esc(j.escena || "?") : "Visto " + hace(j.ultima_vez)} · 🪙 ${j.monedas ?? "?"} · v${j.version_juego ?? "?"} · ${esc(j.plataforma || "")}<br>
+          ${esc(j.aparato || "")} · nº ${esc(j.uid_publico || "")}
+          ${ban && j.motivo_ban ? "<br>Motivo: " + esc(j.motivo_ban) : ""}
+        </div>
+      </div>
+      <div class="acciones">
+        ${ban ? `<button class="verde" data-quitar="${esc(j.uid)}">Quitar expulsión</button>`
+              : `<button class="rojo" data-banear="${esc(j.uid)}">Expulsar</button>`}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+$("lista").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.banear) {
+    banUid = b.dataset.banear;
+    const j = jugadores.find(x => x.uid === banUid);
+    $("banTitulo").textContent = "Expulsar a " + (j?.nombre || "Jugador");
+    $("banMotivo").value = ""; $("errBan").textContent = "";
+    $("dlgBan").showModal();
+  } else if (b.dataset.quitar) {
+    const j = jugadores.find(x => x.uid === b.dataset.quitar);
+    if (!confirm("¿Quitar la expulsión a " + (j?.nombre || "este jugador") + "?")) return;
+    const { error } = await sb.rpc("admin_banear", { p_uid: b.dataset.quitar, p_banear: false });
+    if (error) alert(error.message); else cargar();
+  }
+};
+
+$("banCancelar").onclick = () => $("dlgBan").close();
+$("banOk").onclick = async () => {
+  const horas = parseInt($("banDuracion").value, 10);
+  const { error } = await sb.rpc("admin_banear", {
+    p_uid: banUid, p_banear: true, p_motivo: $("banMotivo").value.trim() || null, p_horas: horas > 0 ? horas : null
+  });
+  if (error) { $("errBan").textContent = error.message; return; }
+  $("dlgBan").close();
+  cargar();
+};
+
+$("buscar").oninput = pintar;
+$("filtro").onchange = pintar;
+$("btnRecargar").onclick = cargar;
+setInterval(() => { if (!$("vistaPanel").hidden && !$("dlgBan").open) cargar(); }, 30000);
+
+arrancar();
+</script>
+</body>
+</html>
