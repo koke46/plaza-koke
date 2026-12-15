@@ -140,7 +140,7 @@
     <div class="info" id="nivAbre"></div>
   </div>
   <label class="interruptor"><input type="checkbox" id="nivTodo"> <span><b>Desbloquear todo a este jugador</b><br><small>Todos los lugares, gestos y bailes, tenga el nivel que tenga.</small></span></label>
-  <div class="info">El cambio de nivel le llega en unos minutos, cuando esté dentro del juego. No le da las monedas de subir de nivel, pero sí la ropa exclusiva.</div>
+  <div class="info">El cambio le llega en menos de un minuto si está dentro del juego (o la próxima vez que entre). No le da las monedas de subir de nivel, pero sí la ropa exclusiva.</div>
   <div class="error" id="errNiv"></div>
   <div class="botones">
     <button class="gris" id="nivCancelar">Cancelar</button>
@@ -197,7 +197,7 @@
 const URL_SB = "https://azvwbghkaufjotzvmszo.supabase.co";
 const CLAVE = "sb_publishable_E209xlokf-8P3xsu6p4kgg_Ol3-SlWB";
 const sb = supabase.createClient(URL_SB, CLAVE);
-const ONLINE_MIN = 5;   // el juego saluda cada 3 min
+const ONLINE_MIN = 3;   // el juego saluda cada minuto
 
 const $ = id => document.getElementById(id);
 let jugadores = [], banUid = null;
@@ -296,7 +296,7 @@ $("btnLugaresGuardar").onclick = async () => {
   const { error } = await sb.rpc("admin_niveles_lugar", { p_niveles: niveles });
   if (error) { $("lugaresEstado").textContent = "Error: " + error.message; return; }
   ajustes.niveles_lugar = niveles;
-  $("lugaresEstado").textContent = "✅ Guardado. A los jugadores les llega en unos minutos.";
+  $("lugaresEstado").textContent = "✅ Guardado. A los jugadores les llega en menos de un minuto.";
   document.activeElement?.blur?.();
 };
 
@@ -354,7 +354,7 @@ function abrirRegalo(uid) {
   const n = jugadores.filter(x => !banActivo(x)).length;
   $("regTitulo").textContent = uid ? "Regalar a " + (j?.nombre || "Jugador") : "Regalar a todos";
   $("regNota").textContent = uid
-    ? "Le llegará en unos minutos, cuando esté dentro del juego (aunque ahora no esté conectado)."
+    ? "Le llegará en menos de un minuto si está dentro del juego (si no, la próxima vez que entre)."
     : `Se dará a los ${n} jugadores registrados que no están expulsados. Los que aún no tengan la versión nueva no lo recibirán.`;
   $("regMensaje").value = ""; $("errReg").textContent = "";
   $("dlgRegalo").showModal();
@@ -469,7 +469,7 @@ $("banOk").onclick = async () => {
 $("buscar").oninput = pintar;
 $("filtro").onchange = pintar;
 $("btnRecargar").onclick = cargar;
-setInterval(() => { if (!$("vistaPanel").hidden && !$("dlgBan").open && !$("dlgRegalo").open && !$("dlgNivel").open) cargar(); }, 30000);
+setInterval(() => { if (!$("vistaPanel").hidden && !$("dlgBan").open && !$("dlgRegalo").open && !$("dlgNivel").open) cargar(); }, 15000);
 
 arrancar();
 </script>
