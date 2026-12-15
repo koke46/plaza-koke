@@ -140,7 +140,7 @@
     <div class="info" id="nivAbre"></div>
   </div>
   <label class="interruptor"><input type="checkbox" id="nivTodo"> <span><b>Desbloquear todo a este jugador</b><br><small>Todos los lugares, gestos y bailes, tenga el nivel que tenga.</small></span></label>
-  <div class="info">El cambio le llega en menos de un minuto si está dentro del juego (o la próxima vez que entre). No le da las monedas de subir de nivel, pero sí la ropa exclusiva.</div>
+  <div class="info">El cambio le llega al momento si está dentro del juego (si no, la próxima vez que entre). No le da las monedas de subir de nivel, pero sí la ropa exclusiva.</div>
   <div class="error" id="errNiv"></div>
   <div class="botones">
     <button class="gris" id="nivCancelar">Cancelar</button>
@@ -296,7 +296,8 @@ $("btnLugaresGuardar").onclick = async () => {
   const { error } = await sb.rpc("admin_niveles_lugar", { p_niveles: niveles });
   if (error) { $("lugaresEstado").textContent = "Error: " + error.message; return; }
   ajustes.niveles_lugar = niveles;
-  $("lugaresEstado").textContent = "✅ Guardado. A los jugadores les llega en menos de un minuto.";
+  avisarJuego(null);
+  $("lugaresEstado").textContent = "✅ Guardado. Les llega al momento a los que están jugando.";
   document.activeElement?.blur?.();
 };
 
@@ -306,6 +307,7 @@ $("todoGlobal").onchange = async () => {
   const { error } = await sb.rpc("admin_todo_abierto", { p_uid: null, p_abierto: v });
   if (error) { alert(error.message); $("todoGlobal").checked = !v; return; }
   ajustes.todo_abierto = v;
+  avisarJuego(null);
 };
 
 let nivUid = null;
@@ -342,8 +344,23 @@ $("nivOk").onclick = async () => {
     if (error) { $("errNiv").textContent = error.message; return; }
   }
   $("dlgNivel").close();
+  avisarJuego(nivUid);
   cargar();
 };
+
+// ── Toque al juego (tiempo real) ──
+// El juego escucha los canales admin-<jugador> y admin-todos; al recibir el toque pide los datos al servidor.
+async function avisarJuego(uid) {
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    await fetch(URL_SB + "/realtime/v1/api/broadcast", {
+      method: "POST",
+      headers: { "apikey": CLAVE, "Authorization": "Bearer " + (session?.access_token || CLAVE), "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ topic: uid ? "admin-" + uid : "admin-todos", event: "cambio", payload: {}, private: false }] })
+    });
+  } catch (e) { console.warn("toque", e); }
+  setTimeout(cargar, 2500);   // para ver enseguida lo que el juego ha aplicado
+}
 
 // ── Regalos ──
 let regUid = null;   // null = a todos
@@ -354,7 +371,7 @@ function abrirRegalo(uid) {
   const n = jugadores.filter(x => !banActivo(x)).length;
   $("regTitulo").textContent = uid ? "Regalar a " + (j?.nombre || "Jugador") : "Regalar a todos";
   $("regNota").textContent = uid
-    ? "Le llegará en menos de un minuto si está dentro del juego (si no, la próxima vez que entre)."
+    ? "Le llega al momento si está dentro del juego (si no, la próxima vez que entre)."
     : `Se dará a los ${n} jugadores registrados que no están expulsados. Los que aún no tengan la versión nueva no lo recibirán.`;
   $("regMensaje").value = ""; $("errReg").textContent = "";
   $("dlgRegalo").showModal();
@@ -373,6 +390,7 @@ $("regOk").onclick = async () => {
   $("regOk").disabled = false;
   if (error) { $("errReg").textContent = error.message; return; }
   $("dlgRegalo").close();
+  avisarJuego(regUid);
   alert(regUid ? "Regalo enviado 🎁" : `Regalo enviado a ${data} jugadores 🎁`);
   cargarRegalos();
 };
@@ -451,7 +469,7 @@ $("lista").onclick = async e => {
     const j = jugadores.find(x => x.uid === b.dataset.quitar);
     if (!confirm("¿Quitar la expulsión a " + (j?.nombre || "este jugador") + "?")) return;
     const { error } = await sb.rpc("admin_banear", { p_uid: b.dataset.quitar, p_banear: false });
-    if (error) alert(error.message); else cargar();
+    if (error) alert(error.message); else { avisarJuego(b.dataset.quitar); cargar(); }
   }
 };
 
@@ -463,6 +481,7 @@ $("banOk").onclick = async () => {
   });
   if (error) { $("errBan").textContent = error.message; return; }
   $("dlgBan").close();
+  avisarJuego(banUid);
   cargar();
 };
 
