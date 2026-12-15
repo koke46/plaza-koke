@@ -47,6 +47,14 @@
   dialog .fila { display:grid; gap:6px; margin-bottom:12px; }
   dialog label { color:var(--suave); font-size:13px; }
   dialog .botones { display:flex; gap:8px; justify-content:flex-end; }
+  button.oro { background:var(--oro); color:#1a1400; font-weight:600; }
+  .acciones { display:flex; gap:8px; }
+  .seccion { font-size:17px; color:var(--oro); margin:26px 0 10px; }
+  .rapidos { display:flex; gap:6px; }
+  .rapidos button { flex:1; padding:7px 0; }
+  .reg { display:flex; gap:12px; align-items:center; background:var(--caja); border:1px solid var(--borde); border-radius:12px; padding:10px 14px; }
+  .reg .txt { flex:1; }
+  .reg .cant { font-weight:700; color:var(--oro); white-space:nowrap; }
   @media (max-width:600px) {
     .jug { grid-template-columns:12px 1fr; }
     .jug .acciones { grid-column:1 / -1; display:flex; }
@@ -85,10 +93,36 @@
         <option value="ban">Expulsados</option>
       </select>
       <button id="btnRecargar">↻ Actualizar</button>
+      <button class="oro" id="btnRegalarTodos">🎁 Regalar a todos</button>
     </div>
     <div id="lista" class="lista"></div>
+
+    <h2 class="seccion">🎁 Regalos recientes</h2>
+    <div id="regalos" class="lista"></div>
   </main>
 </div>
+
+<dialog id="dlgRegalo">
+  <h3 id="regTitulo">Regalar monedas</h3>
+  <div class="fila">
+    <label for="regCantidad">Monedas (máximo 20.000 por regalo)</label>
+    <input id="regCantidad" type="number" min="1" max="20000" step="1" value="500" inputmode="numeric">
+    <div class="rapidos">
+      <button class="gris" data-cant="100">100</button><button class="gris" data-cant="500">500</button>
+      <button class="gris" data-cant="1000">1.000</button><button class="gris" data-cant="5000">5.000</button>
+    </div>
+  </div>
+  <div class="fila">
+    <label for="regMensaje">Mensaje (opcional, lo verá el jugador)</label>
+    <input id="regMensaje" maxlength="120" placeholder="Ej.: perdón por el fallo de ayer">
+  </div>
+  <div class="info" id="regNota"></div>
+  <div class="error" id="errReg"></div>
+  <div class="botones">
+    <button class="gris" id="regCancelar">Cancelar</button>
+    <button class="oro" id="regOk">Regalar</button>
+  </div>
+</dialog>
 
 <dialog id="dlgBan">
   <h3 id="banTitulo">Expulsar</h3>
@@ -160,7 +194,62 @@ async function cargar() {
   if (error) { $("lista").innerHTML = `<div class="vacio">Error: ${esc(error.message)}</div>`; return; }
   jugadores = data || [];
   pintar();
+  cargarRegalos();
 }
+
+// ── Regalos ──
+let regUid = null;   // null = a todos
+
+function abrirRegalo(uid) {
+  regUid = uid;
+  const j = uid ? jugadores.find(x => x.uid === uid) : null;
+  const n = jugadores.filter(x => !banActivo(x)).length;
+  $("regTitulo").textContent = uid ? "Regalar a " + (j?.nombre || "Jugador") : "Regalar a todos";
+  $("regNota").textContent = uid
+    ? "Le llegará en unos minutos, cuando esté dentro del juego (aunque ahora no esté conectado)."
+    : `Se dará a los ${n} jugadores registrados que no están expulsados. Los que aún no tengan la versión nueva no lo recibirán.`;
+  $("regMensaje").value = ""; $("errReg").textContent = "";
+  $("dlgRegalo").showModal();
+}
+
+$("btnRegalarTodos").onclick = () => abrirRegalo(null);
+$("regCancelar").onclick = () => $("dlgRegalo").close();
+document.querySelectorAll(".rapidos button").forEach(b => b.onclick = () => $("regCantidad").value = b.dataset.cant);
+
+$("regOk").onclick = async () => {
+  const cant = parseInt($("regCantidad").value, 10);
+  if (!(cant >= 1 && cant <= 20000)) { $("errReg").textContent = "Pon una cantidad entre 1 y 20.000"; return; }
+  if (!regUid && !confirm(`¿Regalar ${cant.toLocaleString("es-ES")} monedas a TODOS los jugadores?`)) return;
+  $("regOk").disabled = true;
+  const { data, error } = await sb.rpc("admin_regalar", { p_uid: regUid, p_cantidad: cant, p_mensaje: $("regMensaje").value.trim() || null });
+  $("regOk").disabled = false;
+  if (error) { $("errReg").textContent = error.message; return; }
+  $("dlgRegalo").close();
+  alert(regUid ? "Regalo enviado 🎁" : `Regalo enviado a ${data} jugadores 🎁`);
+  cargarRegalos();
+};
+
+async function cargarRegalos() {
+  const { data, error } = await sb.rpc("admin_regalos", { p_limite: 60 });
+  if (error) { $("regalos").innerHTML = `<div class="vacio">Error: ${esc(error.message)}</div>`; return; }
+  if (!data?.length) { $("regalos").innerHTML = `<div class="vacio">Todavía no has hecho ningún regalo</div>`; return; }
+  $("regalos").innerHTML = data.map(r => `<div class="reg">
+      <div class="cant">+${r.cantidad.toLocaleString("es-ES")}</div>
+      <div class="txt">
+        <div>${esc(r.nombre || "Jugador")}${r.lote ? '<span class="etq">a todos</span>' : ""}</div>
+        <div class="info">${fecha(r.creado)} · ${r.cobrado ? "✅ recibido " + fecha(r.cobrado) : "⏳ pendiente"}${r.mensaje ? " · “" + esc(r.mensaje) + "”" : ""}</div>
+      </div>
+      ${r.cobrado ? "" : `<button class="gris" data-anular="${r.id}">Anular</button>`}
+    </div>`).join("");
+}
+
+$("regalos").onclick = async e => {
+  const b = e.target.closest("button[data-anular]"); if (!b) return;
+  if (!confirm("¿Anular este regalo? El jugador ya no lo recibirá.")) return;
+  const { error } = await sb.rpc("admin_anular_regalo", { p_id: Number(b.dataset.anular) });
+  if (error) alert(error.message);
+  cargarRegalos();
+};
 
 function pintar() {
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
@@ -194,7 +283,7 @@ function pintar() {
       </div>
       <div class="acciones">
         ${ban ? `<button class="verde" data-quitar="${esc(j.uid)}">Quitar expulsión</button>`
-              : `<button class="rojo" data-banear="${esc(j.uid)}">Expulsar</button>`}
+              : `<button class="oro" data-regalar="${esc(j.uid)}">🎁 Regalar</button><button class="rojo" data-banear="${esc(j.uid)}">Expulsar</button>`}
       </div>
     </div>`;
   }).join("");
@@ -202,6 +291,7 @@ function pintar() {
 
 $("lista").onclick = async e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.regalar) { abrirRegalo(b.dataset.regalar); return; }
   if (b.dataset.banear) {
     banUid = b.dataset.banear;
     const j = jugadores.find(x => x.uid === banUid);
@@ -230,7 +320,7 @@ $("banOk").onclick = async () => {
 $("buscar").oninput = pintar;
 $("filtro").onchange = pintar;
 $("btnRecargar").onclick = cargar;
-setInterval(() => { if (!$("vistaPanel").hidden && !$("dlgBan").open) cargar(); }, 30000);
+setInterval(() => { if (!$("vistaPanel").hidden && !$("dlgBan").open && !$("dlgRegalo").open) cargar(); }, 30000);
 
 arrancar();
 </script>
