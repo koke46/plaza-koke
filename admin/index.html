@@ -138,6 +138,10 @@
     <div class="caja">
       <div class="info">Pega el <b>enlace directo</b> a un vídeo (que acabe en <b>.mp4</b> o que al abrirlo se vea solo el vídeo). Los enlaces de YouTube no valen. Todos los que estén en el cine lo ven a la vez, en el mismo momento, y al acabar vuelve a empezar. Pon solo vídeos que tengas permiso para enseñar.</div>
       <div id="cineAhora" class="info"></div>
+      <h3 class="sub">Vídeos disponibles <button class="gris" id="btnCineLista" style="padding:4px 10px;font-size:13px">↻ Actualizar</button></h3>
+      <div class="info">Son los vídeos de la carpeta <b>videos</b> de tu GitHub (koke46/plaza-koke). Para añadir uno: súbelo a esa carpeta (o pásamelo y lo subo yo) y pulsa ↻. El título sale del nombre del archivo.</div>
+      <div id="cineLista" class="lista"></div>
+      <h3 class="sub">O pega un enlace de otro sitio</h3>
       <div class="barra" style="flex-wrap:wrap">
         <input id="cineUrl" placeholder="https://…/video.mp4" style="flex:2;min-width:260px">
         <input id="cineTitulo" placeholder="Título (sale al entrar al cine)" maxlength="80" style="flex:1;min-width:180px">
@@ -302,7 +306,9 @@ async function cargarAjustes() {
   pintarLugares();
   if (!document.activeElement?.closest?.("#precios")) pintarPrecios();
   pintarCine();
+  if (!videosPedidos) { videosPedidos = true; cargarVideos(); } else pintarVideos();
 }
+let videosPedidos = false;
 
 function pintarCine() {
   const c = ajustes.cine || {};
@@ -323,16 +329,67 @@ $("btnCineProbar").onclick = () => {
   v.src = url; v.play().catch(() => {});
 };
 
-$("btnCinePoner").onclick = async () => {
-  const url = $("cineUrl").value.trim(), titulo = $("cineTitulo").value.trim();
-  if (!/^https?:\/\/\S+$/.test(url)) { $("cineEstado").textContent = "El enlace tiene que empezar por http:// o https://"; return; }
-  if (/youtube\.com|youtu\.be/i.test(url)) { $("cineEstado").textContent = "Los enlaces de YouTube no se pueden poner en el juego: hace falta el vídeo directo (.mp4)."; return; }
+// ── Lista de vídeos: los .mp4 de la carpeta videos del repositorio (se publican en GitHub Pages) ──
+const REPO_VIDEOS = "https://api.github.com/repos/koke46/plaza-koke/contents/videos";
+const WEB_VIDEOS = "https://koke46.github.io/plaza-koke/videos/";
+let videos = [];
+
+function tituloDeArchivo(n) {
+  const t = n.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+async function cargarVideos() {
+  $("cineLista").innerHTML = '<div class="info">Cargando…</div>';
+  try {
+    const r = await fetch(REPO_VIDEOS + "?t=" + Date.now(), { cache: "no-store" });
+    if (r.status === 404) { videos = []; }
+    else if (!r.ok) throw new Error("GitHub respondió " + r.status);
+    else videos = (await r.json()).filter(f => f.type === "file" && /\.(mp4|m4v|webm)$/i.test(f.name))
+      .map(f => ({ titulo: tituloDeArchivo(f.name), url: WEB_VIDEOS + encodeURIComponent(f.name), mb: f.size / 1048576 }))
+      .sort((a, b) => a.titulo.localeCompare(b.titulo, "es"));
+  } catch (e) { $("cineLista").innerHTML = '<div class="info">No se ha podido leer la lista: ' + e.message + '</div>'; return; }
+  pintarVideos();
+}
+
+function pintarVideos() {
+  const caja = $("cineLista");
+  if (!videos.length) { caja.innerHTML = '<div class="info">Todavía no hay vídeos en la carpeta.</div>'; return; }
+  const ahora = (ajustes.cine || {}).url;
+  caja.innerHTML = "";
+  videos.forEach(v => {
+    const fila = document.createElement("div");
+    fila.className = "lugar";
+    fila.style.marginBottom = "6px";
+    if (v.url === ahora) fila.classList.add("cambiado");
+    fila.innerHTML = '<span><b></b><br><small></small></span>';
+    fila.querySelector("b").textContent = (v.url === ahora ? "▶ " : "🎞️ ") + v.titulo;
+    fila.querySelector("small").textContent = (v.url === ahora ? "SE ESTÁ VIENDO AHORA · " : "") + v.mb.toFixed(1) + " MB";
+    const probar = document.createElement("button"); probar.className = "gris"; probar.textContent = "Probar";
+    probar.onclick = () => { $("cineUrl").value = v.url; $("cineTitulo").value = v.titulo; $("btnCineProbar").click(); };
+    const poner = document.createElement("button"); poner.className = "oro"; poner.textContent = "Poner en el cine";
+    poner.onclick = () => ponerCine(v.url, v.titulo);
+    fila.append(probar, poner);
+    caja.append(fila);
+  });
+}
+
+$("btnCineLista").onclick = cargarVideos;
+
+async function ponerCine(url, titulo) {
   if (!confirm("¿Poner «" + (titulo || url) + "» en el cine para TODOS los jugadores?")) return;
   const { error } = await sb.rpc("admin_cine", { p_url: url, p_titulo: titulo });
   if (error) { $("cineEstado").textContent = "Error: " + error.message; return; }
   ajustes.cine = { url, titulo, inicio: Date.now() };
-  pintarCine(); avisarJuego(null);
-  $("cineEstado").textContent = "✅ Puesto. Empieza ahora mismo para todos los que estén en el cine.";
+  pintarCine(); pintarVideos(); avisarJuego(null);
+  $("cineEstado").textContent = "✅ «" + (titulo || url) + "» puesto. Empieza ahora mismo para todos los que estén en el cine.";
+}
+
+$("btnCinePoner").onclick = async () => {
+  const url = $("cineUrl").value.trim(), titulo = $("cineTitulo").value.trim();
+  if (!/^https?:\/\/\S+$/.test(url)) { $("cineEstado").textContent = "El enlace tiene que empezar por http:// o https://"; return; }
+  if (/youtube\.com|youtu\.be/i.test(url)) { $("cineEstado").textContent = "Los enlaces de YouTube no se pueden poner en el juego: hace falta el vídeo directo (.mp4)."; return; }
+  ponerCine(url, titulo);
 };
 
 $("btnCineQuitar").onclick = async () => {
@@ -340,7 +397,7 @@ $("btnCineQuitar").onclick = async () => {
   const { error } = await sb.rpc("admin_cine", { p_url: "", p_titulo: "" });
   if (error) { $("cineEstado").textContent = "Error: " + error.message; return; }
   ajustes.cine = {};
-  pintarCine(); avisarJuego(null);
+  pintarCine(); pintarVideos(); avisarJuego(null);
   $("cineEstado").textContent = "✅ Quitado.";
 };
 
