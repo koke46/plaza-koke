@@ -262,12 +262,12 @@ const LUGARES = [
   ["Pueblo", "Pueblo", 6], ["Bolos", "Bolera", 6], ["Feria", "Feria", 8], ["CentroComercial", "Centro comercial", 20],
   ["Iglesia", "Iglesia del Pueblo", 30], ["Autoescuela", "Autoescuela", 50],
   ["ExoticoSerpiente", "🐍 Serpiente (Safari Koke)", 30], ["ExoticoMono", "🐒 Mono (Safari Koke)", 30], ["ExoticoCocodrilo", "🐊 Cocodrilo (Safari Koke)", 40],
-  ["ExoticoPanda", "🐼 Panda (Safari Koke)", 40], ["ExoticoTigre", "🐯 Tigre (Safari Koke)", 50], ["ExoticoLeon", "🦁 León (Safari Koke)", 50],
+  ["ExoticoPanda", "🐼 Panda (Safari Koke)", 40], ["ExoticoGorila", "🦍 Gorila (Safari Koke)", 45], ["ExoticoTigre", "🐯 Tigre (Safari Koke)", 50], ["ExoticoLeon", "🦁 León (Safari Koke)", 50],
 ];
 let ajustes = { todo_abierto: false, niveles_lugar: {}, precios_exoticos: {} };
 // Igual que MascotaDatos (Mascota.cs): precio normal de cada animal de Safari Koke
 const EXOTICOS = [["Tigre", "🐯 Tigre", 5000], ["Leon", "🦁 León", 6000], ["Cocodrilo", "🐊 Cocodrilo", 3000],
-  ["Serpiente", "🐍 Serpiente", 2000], ["Panda", "🐼 Panda", 4000], ["Mono", "🐒 Mono", 3000]];
+  ["Serpiente", "🐍 Serpiente", 2000], ["Panda", "🐼 Panda", 4000], ["Mono", "🐒 Mono", 3000], ["Gorila", "🦍 Gorila", 4500]];
 function precioExotico(clave, normal) { return ajustes.precios_exoticos?.[clave] ?? normal; }
 
 function nivelLugar(clave, normal) { return ajustes.niveles_lugar?.[clave] ?? normal; }
