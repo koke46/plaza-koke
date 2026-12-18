@@ -123,6 +123,17 @@
       <div class="info" id="lugaresEstado"></div>
     </div>
 
+    <h2 class="seccion">🐯 Precios de Safari Koke</h2>
+    <div class="caja">
+      <div class="info">Lo que cuesta cada animal exótico en monedas. Pon menos que el normal para hacer una oferta: en el juego sale como <b>¡OFERTA!</b> con el precio de antes tachado. (0 = gratis)</div>
+      <div id="precios" class="lugares"></div>
+      <div class="botones">
+        <button class="gris" id="btnPreciosNormal">Volver a los normales</button>
+        <button class="oro" id="btnPreciosGuardar">Guardar precios</button>
+      </div>
+      <div class="info" id="preciosEstado"></div>
+    </div>
+
     <h2 class="seccion">🎁 Regalos recientes</h2>
     <div id="regalos" class="lista"></div>
   </main>
@@ -249,9 +260,15 @@ async function cargar() {
 const LUGARES = [
   ["Cine", "Cine", 2], ["Cancha", "Cancha", 3], ["TiendaAnimales", "Tienda de animales", 4], ["Disco", "Discoteca", 5],
   ["Pueblo", "Pueblo", 6], ["Bolos", "Bolera", 6], ["Feria", "Feria", 8], ["CentroComercial", "Centro comercial", 20],
-  ["Iglesia", "Iglesia del Pueblo", 30], ["Autoescuela", "Autoescuela", 50], ["AnimalesExoticos", "Animales exóticos (Safari Koke)", 50],
+  ["Iglesia", "Iglesia del Pueblo", 30], ["Autoescuela", "Autoescuela", 50],
+  ["ExoticoSerpiente", "🐍 Serpiente (Safari Koke)", 30], ["ExoticoMono", "🐒 Mono (Safari Koke)", 30], ["ExoticoCocodrilo", "🐊 Cocodrilo (Safari Koke)", 40],
+  ["ExoticoPanda", "🐼 Panda (Safari Koke)", 40], ["ExoticoTigre", "🐯 Tigre (Safari Koke)", 50], ["ExoticoLeon", "🦁 León (Safari Koke)", 50],
 ];
-let ajustes = { todo_abierto: false, niveles_lugar: {} };
+let ajustes = { todo_abierto: false, niveles_lugar: {}, precios_exoticos: {} };
+// Igual que MascotaDatos (Mascota.cs): precio normal de cada animal de Safari Koke
+const EXOTICOS = [["Tigre", "🐯 Tigre", 5000], ["Leon", "🦁 León", 6000], ["Cocodrilo", "🐊 Cocodrilo", 3000],
+  ["Serpiente", "🐍 Serpiente", 2000], ["Panda", "🐼 Panda", 4000], ["Mono", "🐒 Mono", 3000]];
+function precioExotico(clave, normal) { return ajustes.precios_exoticos?.[clave] ?? normal; }
 
 function nivelLugar(clave, normal) { return ajustes.niveles_lugar?.[clave] ?? normal; }
 function abreEn(n) {
@@ -266,7 +283,41 @@ async function cargarAjustes() {
   ajustes = data || ajustes;
   $("todoGlobal").checked = !!ajustes.todo_abierto;
   pintarLugares();
+  if (!document.activeElement?.closest?.("#precios")) pintarPrecios();
 }
+
+function pintarPrecios() {
+  $("precios").innerHTML = EXOTICOS.map(([k, nom, d]) => {
+    const v = precioExotico(k, d);
+    return `<label class="lugar ${v !== d ? "cambiado" : ""}"><span>${nom}<br><small>normal: ${d.toLocaleString("es-ES")}</small></span>
+      <input type="number" min="0" max="100000" step="100" value="${v}" data-precio="${k}" data-normal="${d}" style="width:90px"></label>`;
+  }).join("");
+}
+
+$("precios").oninput = e => {
+  const i = e.target; if (!i.dataset.precio) return;
+  i.closest(".lugar").classList.toggle("cambiado", parseInt(i.value, 10) !== parseInt(i.dataset.normal, 10));
+};
+
+$("btnPreciosNormal").onclick = () => {
+  document.querySelectorAll("#precios input").forEach(i => { i.value = i.dataset.normal; i.closest(".lugar").classList.remove("cambiado"); });
+  $("preciosEstado").textContent = "Pulsa «Guardar precios» para aplicarlo.";
+};
+
+$("btnPreciosGuardar").onclick = async () => {
+  const precios = {};
+  for (const i of document.querySelectorAll("#precios input")) {
+    const v = parseInt(i.value, 10);
+    if (!(v >= 0 && v <= 100000)) { $("preciosEstado").textContent = "Los precios tienen que ser de 0 a 100.000"; return; }
+    if (v !== parseInt(i.dataset.normal, 10)) precios[i.dataset.precio] = v;   // solo se guardan los cambiados
+  }
+  const { error } = await sb.rpc("admin_precios_exoticos", { p_precios: precios });
+  if (error) { $("preciosEstado").textContent = "Error: " + error.message; return; }
+  ajustes.precios_exoticos = precios;
+  avisarJuego(null);
+  $("preciosEstado").textContent = "✅ Guardado. Les llega al momento a los que están jugando (los carteles de la tienda, al volver a entrar).";
+  document.activeElement?.blur?.();
+};
 
 function pintarLugares() {
   $("lugares").innerHTML = LUGARES.map(([k, nom, d]) => {
