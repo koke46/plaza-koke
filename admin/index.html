@@ -134,6 +134,23 @@
       <div class="info" id="preciosEstado"></div>
     </div>
 
+    <h2 class="seccion">🎬 Cine</h2>
+    <div class="caja">
+      <div class="info">Pega el <b>enlace directo</b> a un vídeo (que acabe en <b>.mp4</b> o que al abrirlo se vea solo el vídeo). Los enlaces de YouTube no valen. Todos los que estén en el cine lo ven a la vez, en el mismo momento, y al acabar vuelve a empezar. Pon solo vídeos que tengas permiso para enseñar.</div>
+      <div id="cineAhora" class="info"></div>
+      <div class="barra" style="flex-wrap:wrap">
+        <input id="cineUrl" placeholder="https://…/video.mp4" style="flex:2;min-width:260px">
+        <input id="cineTitulo" placeholder="Título (sale al entrar al cine)" maxlength="80" style="flex:1;min-width:180px">
+      </div>
+      <video id="cinePrueba" controls muted playsinline style="display:none;width:100%;max-width:480px;border-radius:10px;margin-top:8px;background:#000"></video>
+      <div class="botones">
+        <button class="gris" id="btnCineProbar">Probar el enlace aquí</button>
+        <button class="gris" id="btnCineQuitar">Quitar el vídeo</button>
+        <button class="oro" id="btnCinePoner">Poner en el cine</button>
+      </div>
+      <div class="info" id="cineEstado"></div>
+    </div>
+
     <h2 class="seccion">🎁 Regalos recientes</h2>
     <div id="regalos" class="lista"></div>
   </main>
@@ -284,7 +301,48 @@ async function cargarAjustes() {
   $("todoGlobal").checked = !!ajustes.todo_abierto;
   pintarLugares();
   if (!document.activeElement?.closest?.("#precios")) pintarPrecios();
+  pintarCine();
 }
+
+function pintarCine() {
+  const c = ajustes.cine || {};
+  if (!c.url) { $("cineAhora").innerHTML = "Ahora: <b>no hay vídeo</b> (la pantalla enseña colores)."; return; }
+  const desde = c.inicio ? new Date(c.inicio).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" }) : "?";
+  $("cineAhora").innerHTML = "Ahora en el cine: <b></b> · puesto el " + desde + "<br><small></small>";
+  $("cineAhora").querySelector("b").textContent = c.titulo || "(sin título)";
+  $("cineAhora").querySelector("small").textContent = c.url;
+}
+
+$("btnCineProbar").onclick = () => {
+  const url = $("cineUrl").value.trim(), v = $("cinePrueba");
+  if (!/^https?:\/\/\S+$/.test(url)) { $("cineEstado").textContent = "Pega primero un enlace que empiece por https://"; return; }
+  $("cineEstado").textContent = "Probando…";
+  v.style.display = "block";
+  v.onloadeddata = () => { $("cineEstado").textContent = "✅ El enlace funciona (" + Math.round(v.duration / 60) + " min). Si aquí se ve, en el juego también."; };
+  v.onerror = () => { $("cineEstado").textContent = "❌ Ese enlace no se puede reproducir: tiene que ser el vídeo directo (.mp4), no una página."; };
+  v.src = url; v.play().catch(() => {});
+};
+
+$("btnCinePoner").onclick = async () => {
+  const url = $("cineUrl").value.trim(), titulo = $("cineTitulo").value.trim();
+  if (!/^https?:\/\/\S+$/.test(url)) { $("cineEstado").textContent = "El enlace tiene que empezar por http:// o https://"; return; }
+  if (/youtube\.com|youtu\.be/i.test(url)) { $("cineEstado").textContent = "Los enlaces de YouTube no se pueden poner en el juego: hace falta el vídeo directo (.mp4)."; return; }
+  if (!confirm("¿Poner «" + (titulo || url) + "» en el cine para TODOS los jugadores?")) return;
+  const { error } = await sb.rpc("admin_cine", { p_url: url, p_titulo: titulo });
+  if (error) { $("cineEstado").textContent = "Error: " + error.message; return; }
+  ajustes.cine = { url, titulo, inicio: Date.now() };
+  pintarCine(); avisarJuego(null);
+  $("cineEstado").textContent = "✅ Puesto. Empieza ahora mismo para todos los que estén en el cine.";
+};
+
+$("btnCineQuitar").onclick = async () => {
+  if (!confirm("¿Quitar el vídeo del cine? La pantalla se quedará con colores.")) return;
+  const { error } = await sb.rpc("admin_cine", { p_url: "", p_titulo: "" });
+  if (error) { $("cineEstado").textContent = "Error: " + error.message; return; }
+  ajustes.cine = {};
+  pintarCine(); avisarJuego(null);
+  $("cineEstado").textContent = "✅ Quitado.";
+};
 
 function pintarPrecios() {
   $("precios").innerHTML = EXOTICOS.map(([k, nom, d]) => {
