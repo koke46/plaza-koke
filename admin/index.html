@@ -139,7 +139,7 @@
       <div class="info">Pega el <b>enlace directo</b> a un vídeo (que acabe en <b>.mp4</b> o que al abrirlo se vea solo el vídeo). Los enlaces de YouTube no valen. Todos los que estén en el cine lo ven a la vez, en el mismo momento, y al acabar vuelve a empezar. Pon solo vídeos que tengas permiso para enseñar.</div>
       <div id="cineAhora" class="info"></div>
       <h3 class="sub">Vídeos disponibles <button class="gris" id="btnCineLista" style="padding:4px 10px;font-size:13px">↻ Actualizar</button></h3>
-      <div class="info">Son los vídeos de la carpeta <b>videos</b> de tu GitHub (koke46/plaza-koke). Para añadir uno: súbelo a esa carpeta (o pásamelo y lo subo yo) y pulsa ↻. El título sale del nombre del archivo.</div>
+      <div class="info">Son los vídeos de tu GitHub (koke46/plaza-koke): los de la carpeta <b>videos</b> (hasta 100 MB) y los del Release <b>videos</b> (los grandes, hasta 2 GB). Para añadir uno, pásamelo y lo subo yo (o súbelo tú) y pulsa ↻. El título sale del nombre del archivo.</div>
       <div id="cineLista" class="lista"></div>
       <h3 class="sub">O pega un enlace de otro sitio</h3>
       <div class="barra" style="flex-wrap:wrap">
@@ -332,6 +332,8 @@ $("btnCineProbar").onclick = () => {
 // ── Lista de vídeos: los .mp4 de la carpeta videos del repositorio (se publican en GitHub Pages) ──
 const REPO_VIDEOS = "https://api.github.com/repos/koke46/plaza-koke/contents/videos";
 const WEB_VIDEOS = "https://koke46.github.io/plaza-koke/videos/";
+const RELEASE_VIDEOS = "https://api.github.com/repos/koke46/plaza-koke/releases/tags/videos";   // los grandes (hasta 2 GB)
+const ES_VIDEO = /\.(mp4|m4v|webm)$/i;
 let videos = [];
 
 function tituloDeArchivo(n) {
@@ -342,12 +344,15 @@ function tituloDeArchivo(n) {
 async function cargarVideos() {
   $("cineLista").innerHTML = '<div class="info">Cargando…</div>';
   try {
-    const r = await fetch(REPO_VIDEOS + "?t=" + Date.now(), { cache: "no-store" });
-    if (r.status === 404) { videos = []; }
-    else if (!r.ok) throw new Error("GitHub respondió " + r.status);
-    else videos = (await r.json()).filter(f => f.type === "file" && /\.(mp4|m4v|webm)$/i.test(f.name))
-      .map(f => ({ titulo: tituloDeArchivo(f.name), url: WEB_VIDEOS + encodeURIComponent(f.name), mb: f.size / 1048576 }))
-      .sort((a, b) => a.titulo.localeCompare(b.titulo, "es"));
+    const [carpeta, release] = await Promise.all([
+      fetch(REPO_VIDEOS + "?t=" + Date.now(), { cache: "no-store" }),
+      fetch(RELEASE_VIDEOS + "?t=" + Date.now(), { cache: "no-store" })]);
+    if (!carpeta.ok && carpeta.status !== 404) throw new Error("GitHub respondió " + carpeta.status);
+    const deCarpeta = carpeta.ok ? (await carpeta.json()).filter(f => f.type === "file" && ES_VIDEO.test(f.name))
+      .map(f => ({ titulo: tituloDeArchivo(f.name), url: WEB_VIDEOS + encodeURIComponent(f.name), mb: f.size / 1048576 })) : [];
+    const deRelease = release.ok ? ((await release.json()).assets || []).filter(a => ES_VIDEO.test(a.name) && a.state === "uploaded")
+      .map(a => ({ titulo: tituloDeArchivo(a.name), url: a.browser_download_url, mb: a.size / 1048576 })) : [];
+    videos = deCarpeta.concat(deRelease).sort((a, b) => a.titulo.localeCompare(b.titulo, "es"));
   } catch (e) { $("cineLista").innerHTML = '<div class="info">No se ha podido leer la lista: ' + e.message + '</div>'; return; }
   pintarVideos();
 }
